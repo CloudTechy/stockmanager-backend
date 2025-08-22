@@ -65,7 +65,7 @@ class PurchaseDetailController extends Controller
      * @return \Illuminate\Http\Response
      */
 
-    public function store(ValidatePurchaseDetailRequest $request)
+    public function storev0(ValidatePurchaseDetailRequest $request)
     {
 
         DB::beginTransaction();
@@ -161,11 +161,158 @@ class PurchaseDetailController extends Controller
         }
 
     }
+    
+    public function store(ValidatePurchaseDetailRequest $request)
+    {
+        DB::beginTransaction();
+
+        try {
+            // Preload auth user and related data
+            $user = auth()->user();
+            $userName = trim(($user->first_name ?? '') . ' ' . ($user->last_name ?? '')) ?: ($user->name ?? 'system');
+
+            // Validate purchase details from request
+            $details = $request->validated()['purchaseDetails'];
+
+            if (!$user->activated) {
+                return Helper::inValidRequest('User not activated', 'Unauthorized Access!', 400);
+            }
+
+            // Preload Products and Attributes to avoid N+1 queries
+            $productNames = collect($details)->pluck('product')->unique();
+            $products = Product::whereIn('name', $productNames)->get()->keyBy('name');
+
+            $brandTypes = collect($details)->pluck('brand')->unique();
+            $attributes = Attribute::whereIn('type', $brandTypes)->get()->keyBy('type');
+
+            $insertedDetails = [];
+            $purchaseId = null;
+
+            foreach ($details as $pd) {
+                // Retrieve Purchase model
+                $purchase = Purchase::findOrFail($pd['purchase_id']);
+                $purchaseId = $purchase->id;
+
+                // Retrieve Attribute and Product from preloaded collections
+                $attribute = $attributes->get($pd['brand']);
+                $productModel = $products->get($pd['product']);
+
+                // Check if the product exists
+                if ($productModel) {
+                    $attributeId = $attribute->id;
+                    $productId = $productModel->id;
+
+                    // Check for existing AttributeProduct
+                    $prdAttribute = AttributeProduct::where([
+                        'product_id' => $productId,
+                        'size' => $pd['size'],
+                        'attribute_id' => $attributeId,
+                    ])->first();
+
+                    // Ensure required fields for PurchaseDetail
+                    $pdToInsert = $this->preparePurchaseDetail($pd, $productModel);
+
+                    if ($prdAttribute) {
+                        // If attribute exists, update stock and prices
+                        $insertedDetails[] = PurchaseDetail::create($pdToInsert);
+                        $prdAttribute->increment('available_stock', (int)$pdToInsert['quantity']);
+                        $prdAttribute->update([
+                            'purchase_price' => $pdToInsert['price'],
+                            'sale_price' => $pdToInsert['sale_price'],
+                            'updated_by' => $userName,
+                        ]);
+                    } else {
+                        // If attribute doesn't exist, create it
+                        $insertedDetails[] = PurchaseDetail::create($pdToInsert);
+                        AttributeProduct::create([
+                            'product_id' => $productId,
+                            'attribute_id' => $attributeId,
+                            'size' => $pdToInsert['size'],
+                            'available_stock' => (int)$pdToInsert['quantity'],
+                            'user_id' => $user->id,
+                            'purchase_price' => $pdToInsert['price'],
+                            'sale_price' => $pdToInsert['sale_price'],
+                            'updated_by' => $userName,
+                        ]);
+                    }
+                } else {
+                    // If product doesn't exist, create it
+                    $product = Product::create([
+                        'name' => $pd['product'],
+                        'user_id' => $user->id,
+                        'supplier_id' => $purchase->supplier_id,
+                        'pku' => $pd['pku'],
+                        'category' => $pd['category'],
+                    ]);
+
+                    // Create AttributeProduct after creating product
+                    AttributeProduct::create([
+                        'product_id' => $product->id,
+                        'attribute_id' => $attribute->id,
+                        'size' => $pd['size'],
+                        'available_stock' => (int)$pd['quantity'],
+                        'user_id' => $user->id,
+                        'purchase_price' => $pd['price'],
+                        'sale_price' => $pd['sale_price'],
+                        'updated_by' => $userName,
+                    ]);
+
+                    $insertedDetails[] = PurchaseDetail::create($pd);
+                }
+            }
+
+            // Queue ProcessPurchase after commit to avoid race conditions
+            ProcessPurchase::dispatch($purchaseId)->afterCommit();
+
+            DB::commit();
+
+            // Handle invoice creation outside transaction (safe)
+            if (!Helper::createInvoice($purchaseId, 'purchase')) {
+                Log::warning("Invoice creation failed for purchase ID {$purchaseId}");
+            }
+
+            // Prepare response with batch totals
+            $purchase = Purchase::with('purchaseDetails')->find($purchaseId);
+            $batchCollection = collect($insertedDetails);
+            $totalAmount = $batchCollection->sum(fn($d) => (float)($d->price ?? 0) * (int)($d->quantity ?? 0));
+            $totalQuantity = $batchCollection->sum(fn($d) => (int)($d->quantity ?? 0));
+
+            $purchase->setAttribute('amount', $purchase->amount ?? $totalAmount);
+            $purchase->setAttribute('quantity', $purchase->quantity ?? $totalQuantity);
+
+            return Helper::validRequest(
+                PurchaseDetailsResource::make($purchase)->resolve(),
+                'Purchase saved successfully',
+                200
+            );
+        } catch (\Throwable $e) {
+            DB::rollBack();
+            return $this->exception($e, 'Unknown error', 500);
+        }
+    }
+
+/**
+ * Prepares the PurchaseDetail for insertion, ensuring required fields are set.
+ */
+private function preparePurchaseDetail($pd, $productModel)
+{
+    if (empty($pd['pku'])) {
+        $pd['pku'] = $productModel->pku;
+    }
+    if (empty($pd['category'])) {
+        $pd['category'] = $productModel->category;
+    }
+    return $pd;
+}
+
+
+
+
 
     /**
      * Display the specified resource.
      *
-     * @param  \App\PurchaseDetail $purchasedetail
+     * @param  PurchaseDetail $purchasedetail
      * @return \Illuminate\Http\Response
      */
     public function show(PurchaseDetail $purchasedetail)
