@@ -26,6 +26,8 @@ class ValidatePurchaseDetailRequest extends FormRequest
 
         $rules = [
             'purchaseDetails' => 'array|required',
+            'supplier_id' => "required|numeric|exists:suppliers,id",
+            'comment' => 'nullable|string',
             //'description' => 'required|string|min:3',
         ];
         if (!empty($this->input('purchaseDetails')) && is_array($this->input('purchaseDetails'))) {
@@ -35,7 +37,7 @@ class ValidatePurchaseDetailRequest extends FormRequest
            
             foreach ($products as $purhcaseDetail => $value) {
 
-                $rules['purchaseDetails.' . $purhcaseDetail . '.purchase_id'] = 'required|numeric|exists:purchases,id';
+                // $rules['purchaseDetails.' . $purhcaseDetail . '.purchase_id'] = 'required|numeric|exists:purchases,id';
                 $rules['purchaseDetails.' . $purhcaseDetail . '.product'] = 'required|string|max:200|min:2';
                 $rules['purchaseDetails.' . $purhcaseDetail . '.brand'] = 'required|string|exists:attributes,type';
                 $rules['purchaseDetails.' . $purhcaseDetail . '.quantity'] = 'required|numeric';

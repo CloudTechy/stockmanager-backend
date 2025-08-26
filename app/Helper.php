@@ -7,9 +7,12 @@ use App\Jobs\ProcessInvoice;
 use App\Jobs\ProcessTransaction;
 use App\Order;
 use App\Purchase;
+use App\Invoice;
+use App\Transaction;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
 use Illuminate\Support\Facades\DB;
+use App\Http\Resources\TransactionDetails;
 
 class Helper
 {
@@ -114,7 +117,6 @@ class Helper
 
     public static function createInvoice($orderPurchaseId, $type)
     {
-
         try {
             if ($type == 'order') {
                 $order = Order::find($orderPurchaseId);
@@ -130,46 +132,48 @@ class Helper
 
                 static::createTransaction($invoice);
 
-                DB::commit();
-                return true;
+                // DB::commit();
+                return InvoiceDetails::make($invoices);
 
             } else {
-                $purchase = Purchase::find($orderPurchaseId);
-                $invoice['type'] = $type;
-                $invoice['purchase_id'] = $orderPurchaseId;
-                $invoice['user_id'] = $purchase->user_id;
-                $invoice['staff'] = $purchase->user->username;
-                $invoice['amount'] = $purchase->amount;
-                $invoice['cost'] = $purchase->amount;
-                $invoice['staff'] = $purchase->user->username;
+                $purchase =  Purchase::with('user')->findOrFail($orderPurchaseId);
+                $invoiceData = [
+                    'type' => $type,
+                    'purchase_id' => $orderPurchaseId,
+                    'user_id' => $purchase->user_id,
+                    'staff' => $purchase->user->username ?? 'Unknown', // Default if user or username is null
+                    'amount' => $purchase->amount,
+                    'cost' => $purchase->amount,
+                ];
 
-                $invoice = Invoice::create($invoice);
+                $invoice = Invoice::create($invoiceData);
+                $transaction = static::createTransaction($invoice);
                 ProcessInvoice::dispatch();
 
-                static::createTransaction($invoice);
-
                 DB::commit();
-                return true;
+                return $transaction;
             }
 
         } catch (\Exception $bug) {
             DB::rollback();
-            // return $this->exception($bug, 'unknown error', 500);
+            return null;
         }
 
     }
 
-    public static function createTransaction(Invoice $invoice)
+    public static function createTransaction($invoice)
     {
 
         try {
-            $request = new Request(['invoice_id' => $invoice->id]);
-
+            
+            $request = new Request(['invoice_id' => $invoice->id, 'invoice' => $invoice]);
+            
             $transaction = new TransactionController;
-            $transaction->store($request);
-            ProcessTransaction::dispatch();
+            $res = $transaction->store($request);
+            return $res;
         } catch (\Exception $bug) {
             DB::rollback();
+            return null;
             // return $this->exception($bug, 'unknown error', 500);
         }
 

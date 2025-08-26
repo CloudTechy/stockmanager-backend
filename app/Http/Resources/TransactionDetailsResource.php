@@ -7,18 +7,13 @@ use Illuminate\Http\Resources\Json\JsonResource;
 
 class TransactionDetailsResource extends JsonResource
 {
-    /**
-     * Transform the resource into an array.
-     *
-     * @param  \Illuminate\Http\Request  $request
-     * @return array
-     */
     public function toArray($request)
     {
         $name = '';
-        if ($this->invoice->type == "order") {
+
+        if ($this->invoice->type == "order" && $this->invoice->order && $this->invoice->order->customer) {
             $name = $this->invoice->order->customer->name;
-        } else {
+        } elseif ($this->invoice->type == "purchase" && $this->invoice->purchase && $this->invoice->purchase->supplier) {
             $name = $this->invoice->purchase->supplier->name;
         }
 
@@ -38,7 +33,7 @@ class TransactionDetailsResource extends JsonResource
             'created_at' => $this->created_at->format('Y-m-d H:i:s'),
             'updated_at' => Carbon::createFromTimeStamp(strtotime($this->updated_at))->diffForHumans(),
             'date' => Carbon::createFromTimeStamp(strtotime($this->created_at))->diffForHumans(),
-
         ];
     }
 }
+

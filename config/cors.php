@@ -32,7 +32,7 @@ return [
      * Matches the request origin. `[*]` allows all origins. Wildcards can be used, eg `*.mydomain.com`
      */
     'allowed_origins' => ['http://localhost:8080','http://192.168.0.1','http://127.0.0.1:8000','https://spacehub-stockmanager.netlify.app',
-     'http://127.0.0.1:3000',
+     'http://127.0.0.1:3000', 'http://localhost:3000',
      'http://spacehub-stockmanager.netlify.app',"*"],
 
     /*

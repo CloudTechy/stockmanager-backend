@@ -9,6 +9,7 @@ use \BinaryCabin\LaravelUUID\Traits\HasUUID;
 class Invoice extends Model
 {
     use HasUUID;
+    protected $keyType = 'string';
     protected $uuidFieldName = 'id';
     protected $fillable = ['type',  'staff', 'purchase_id', 'balance', 'order_id', 'user_id', 'cost', 'amount'];
     public $incrementing = false;

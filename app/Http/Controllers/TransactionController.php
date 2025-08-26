@@ -68,32 +68,16 @@ class TransactionController extends Controller
         if (!auth()->user()->activated) {
             return Helper::inValidRequest('User not activated', 'Unauthorized Access!', 400);
         }
-
         $validated = $request->validate(['invoice_id' => 'required|string|exists:invoices,id']);
         $validated['user_id'] = auth()->id();
         $validated['staff'] = auth()->user()->username;
         $request->except('updated_by');
         $transaction = "";
-        // if (Transaction::where('invoice_id', $validated['invoice_id'])->count() > 0) {
-        //     $invoice = Invoice::find($validated['invoice_id']);
-        //     $newTransaction = Transaction::where('invoice_id', $validated['invoice_id']);
-        //     $type = $invoice->type;
-        //     $validated['amount'] = $invoice->amount;
-        //     $validated['cost'] = $invoice->cost;
-
-        //     if ($type == 'order') {
-        //         $transaction = $newTransaction->update($validated);
-        //     } elseif ($type == 'purchase') {
-        //         $transaction = $newTransaction->update($validated);
-        //     }
-
-        // }
 
         DB::beginTransaction();
         try
         {
-
-            $invoice = Invoice::find($validated['invoice_id']);
+            $invoice = Invoice::with('order.customer', 'purchase.supplier')->where('id', $validated['invoice_id'])->first();
             $type = $invoice->type;
             $validated['amount'] = $invoice->amount;
             $validated['cost'] = $invoice->cost;
@@ -117,8 +101,9 @@ class TransactionController extends Controller
             DB::rollback();
             return $this->exception($bug, 'unknown error', 500);
         }
-
-        return Helper::validRequest(new TransactionResource($transaction), 'Transaction was sent successfully', 200);
+        $transaction = Transaction::with('invoice.order.customer', 'invoice.purchase.supplier')->find($transaction->id);
+        return Helper::validRequest(new TransactionDetailsResource($transaction), 'Transaction was sent successfully', 200);
+            
     }
 
     /**
