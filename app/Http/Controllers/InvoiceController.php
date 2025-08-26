@@ -142,20 +142,27 @@ class InvoiceController extends Controller
      * @return \Illuminate\Http\Response
      */
     public function show(Invoice $invoice)
-    {
+{
+    try {
+        // Eager load the necessary relationships
+        $invoice = Invoice::with([
+            'order.orderDetails', 
+            'order.customer', 
+            'purchase.purchaseDetails', 
+            'purchase.supplier',
+            'transaction'
+        ])->find($invoice->id);
 
-        try {
+        // Pass the eager-loaded invoice to the resource
+        $invoice = new InvoiceDetails($invoice);
 
-            $invoice = new InvoiceDetails($invoice);
+        return Helper::validRequest($invoice, 'Specified Invoice was fetched successfully', 200);
 
-            return Helper::validRequest($invoice, 'specified Invoice was fetched successfully', 200);
-
-        } catch (\Exception $bug) {
-
-            return $this->exception($bug, 'unknown error', 500);
-        }
-
+    } catch (\Exception $bug) {
+        return $this->exception($bug, 'Unknown error', 500);
     }
+}
+
 
     /**
      * Show the form for editing the specified resource.
