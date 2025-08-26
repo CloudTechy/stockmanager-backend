@@ -27,7 +27,7 @@ class CustomerController extends Controller
 
             $pageSize = request()->query('pageSize', 10000000);
 
-            $customers = Customer::filter(request()->all())
+            $customers = Customer::with('orders')->filter(request()->all())
                 ->latest()
                 ->paginate($pageSize);
 
@@ -91,6 +91,9 @@ class CustomerController extends Controller
     public function show(Customer $customer)
     {
         try {
+            $customer = Customer::with([
+                'orders'
+            ])->find($customer->id);
 
             $customer = new CustomerDetails($customer);
 
