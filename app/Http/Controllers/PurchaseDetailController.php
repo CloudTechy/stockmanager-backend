@@ -296,7 +296,7 @@ class PurchaseDetailController extends Controller
                 'Purchase saved successfully',
                 200
             );
-        } catch (\Throwable $e) {
+        } catch (\Exception $e) {
             DB::rollBack();
             return $this->exception($e, 'Unknown error', 500);
         }
@@ -353,7 +353,7 @@ class PurchaseDetailController extends Controller
                         'pku' => $pd['pku'],
                         'category' => $pd['category'],
                     ]);
-                    $this->processProductAndAttribute($pd, $product, $attribute, $user, $purchase, $insertedDetails, $updateData);
+                    $this->processProductAndAttribute($pd, $product, $attribute, $user, $purchase, $insertedDetails, $updateData, $purchaseId );
                 }
             }
             if (count($updateData) > 0) {
@@ -366,8 +366,7 @@ class PurchaseDetailController extends Controller
 
            
         });
-    } catch (\Throwable $e) {
-        // Log::error('Purchase creation failed: ' . $e->getMessage());
+    } catch (\Exception $e) {
         return $this->exception($e, $e->getMessage(), 500);
     }
 }
@@ -444,6 +443,8 @@ private function processProductAndAttribute($pd, $productModel, $attribute, $use
         ];
         $insertedDetails[] = PurchaseDetail::create($pdToInsert);
     } else {
+        $userName = trim(($user->first_name ?? '') . ' ' . ($user->last_name ?? '')) ?: ($user->name ?? 'system');
+
         // Create new AttributeProduct
         AttributeProduct::create([
             'product_id' => $productId,
@@ -455,7 +456,7 @@ private function processProductAndAttribute($pd, $productModel, $attribute, $use
             'sale_price' => $pdToInsert['sale_price'],
             'updated_by' => $userName,
         ]);
-        $insertedDetails[] = PurchaseDetail::create($pd);
+        $insertedDetails[] = PurchaseDetail::create($pdToInsert);
     }
 }
 
