@@ -15,24 +15,24 @@ class TransactionResource extends JsonResource
      */
     public function toArray($request)
     {
-        // $name = '';
-        // if ($this->invoice->type == "order") {
-        //     $name = $this->invoice->order->customer->name;
-        // } else {
-        //     $name = $this->invoice->purchase->supplier->name;
-        // }
+        $name = '';
+        if ($this->invoice->type == "order") {
+            $name = $this->invoice->order->customer->name;
+        } else {
+            $name = $this->invoice->purchase->supplier->name;
+        }
 
         return [
             'id' => $this->id,
-            // 'owner' => $name,
+            'owner' => $name,
             'invoice_id' => $this->invoice_id,
-            // 'user' => $this->user->first_name . ' ' . $this->user->last_name,
+            'user' => $this->user->first_name . ' ' . $this->user->last_name,
             'user_id' => $this->user_id,
             'tku' =>  $this->updated_at->format('Y-m-d H:i:s'),
             'amount' => (int) $this->amount,
             'payment' => (int) $this->payment,
             'payment_mode' => $this->payment_mode,
-            // 'type' => $this->invoice->type,
+            'type' => $this->invoice->type,
             'user' => $this->staff,
             'due' => $this->due,
             'updated_by' => $this->updated_by,

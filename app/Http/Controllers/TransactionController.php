@@ -27,7 +27,8 @@ class TransactionController extends Controller
             $page = request()->query('page', 1);
 
             $pageSize = request()->query('pageSize', 10000000000000000);
-            $transactions = Transaction::filter(request()->all())
+            $transactions = Transaction::with('invoice',
+                'user',)->filter(request()->all())
                 ->orderBy("updated_at", 'desc')
                 ->orderBy("created_at", 'desc')
                 ->paginate($pageSize);
@@ -115,6 +116,10 @@ class TransactionController extends Controller
     public function show(Transaction $transaction)
     {
         try {
+            $transaction = $transaction->load([
+                'invoice',
+                'user',
+            ]);
 
             $transaction = new TransactionResource($transaction);
 
