@@ -29,7 +29,8 @@ class AttributeProductController extends Controller
             $query = AttributeProduct::with([
                 'product:id,name,category,pku,image,description,discount,discount_start,discount_end,discontinued',
                 'attribute:id,type',
-                'user:id,first_name,last_name'
+                'user:id,first_name,last_name',
+                'size'
             ]);
             // Apply search if present
             if ($search) {
