@@ -119,7 +119,7 @@ class Helper
     {
         try {
             if ($type == 'order') {
-                $order = Order::find($orderPurchaseId);
+                $order = Order::with('user')->findOrFail($orderPurchaseId);
                 $invoice['type'] = $type;
                 $invoice['order_id'] = $orderPurchaseId;
                 $invoice['user_id'] = $order->user_id;
@@ -128,12 +128,9 @@ class Helper
                 $invoice['staff'] = $order->user->username;
 
                 $invoice = Invoice::create($invoice);
+                $transaction = static::createTransaction($invoice);
                 ProcessInvoice::dispatch();
-
-                static::createTransaction($invoice);
-
-                // DB::commit();
-                return InvoiceDetails::make($invoices);
+                return $transaction;
 
             } else {
                 $purchase =  Purchase::with('user')->findOrFail($orderPurchaseId);
@@ -149,8 +146,6 @@ class Helper
                 $invoice = Invoice::create($invoiceData);
                 $transaction = static::createTransaction($invoice);
                 ProcessInvoice::dispatch();
-
-                DB::commit();
                 return $transaction;
             }
 
@@ -170,6 +165,7 @@ class Helper
             
             $transaction = new TransactionController;
             $res = $transaction->store($request);
+            DB::commit();
             return $res;
         } catch (\Exception $bug) {
             DB::rollback();

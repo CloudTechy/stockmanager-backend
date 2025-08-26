@@ -24,28 +24,7 @@ class ValidateOrderDetailRequest extends FormRequest
      */
     public function rules()
     {
-
-        // $rules = [
-        //     'orderDetails' => 'array|required',
-        //     'order_id' => 'required|string|exists:orders,id',
-        //     //'description' => 'required|string|min:3',
-        // ];
-
-        // if (!empty($this->input('orderDetails')) && is_array($this->input('orderDetails'))) {
-
-        //     foreach ($this->input('orderDetails') as $orderDetail => $quantity) {
-        //         dd('orderDetails.' . $orderDetail . '.id');
-
-        //         $rules['orderDetails.' . $orderDetail . '.id'] = 'required|numeric|exists:purchases,id';
-        //         $rules['orderDetails.' . $orderDetail . '.quantity'] = 'required|string|max:200|min:2';
-
-        //     }
-
-        // }
-
-        // return $rules;
-
-        $rules = [
+        $rule = [
             'order_id' => 'required|string|exists:orders,id',
             'orderDetails' => [
                 'required',
@@ -97,9 +76,59 @@ class ValidateOrderDetailRequest extends FormRequest
             ],
 
         ];
+        $rules = [
+            'comment' => 'string',
+            'customer_id' => 'required|integer|exists:customers,id',
+            'orderDetails' => [
+                'required',
+                'array',
+                'min:1', 
+                function ($attribute, $value, $fail) {
+                    $ids = [];
+                    foreach ($value as $item) {
+                        if (is_array($item) && isset($item['id'])) {
+                            $ids[] = $item['id']; 
+                        }
+                    }
+                    $ids = array_unique($ids, SORT_REGULAR);
+                
+                    $validProductsCount = AttributeProduct::whereIn('id', $ids)->count();
+                    if ($validProductsCount !== count($ids)) {
+                        return $fail($attribute . ' contains invalid product IDs.');
+                    }
+                },
+                
+            ],
+
+            'orderDetails.*' => [
+                'required',
+                'array',
+                'min:1',
+                function ($attribute, $value, $fail) {
+                    
+                    $productIds = array_keys($value);
+                    $products = AttributeProduct::whereIn('id', $productIds)->get()->keyBy('id');
+
+                    foreach ($value as $productId => $quantity) {
+                        $quantity = explode(" ", $quantity)[0]; 
+
+                        
+                        if (!isset($products[$productId])) {
+                            return $fail($attribute . ' product not found.');
+                        }
+
+                        $attributeProduct = $products[$productId];
+
+                        if (!empty($attributeProduct->available_stock)) {
+                            if (($attributeProduct->available_stock - $quantity) < 0) {
+                                return $fail($attribute . ' quantity (' . $quantity . ') exceeded the available stock (' . $attributeProduct->available_stock . ')');
+                            }
+                        }
+                    }
+                },
+            ],
+        ];
 
         return $rules;
-
     }
-
 }
