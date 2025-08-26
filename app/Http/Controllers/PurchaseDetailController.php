@@ -356,49 +356,14 @@ class PurchaseDetailController extends Controller
                     $this->processProductAndAttribute($pd, $product, $attribute, $user, $purchase, $insertedDetails, $updateData);
                 }
             }
-
-            // Bulk Update: Process Updates using CASE for MySQL/PostgreSQL compatibility
             if (count($updateData) > 0) {
                 $this->bulkUpdateAttributeProduct($updateData);
             }
-            // DB::commit();
-
-            // Queue ProcessPurchase after commit to avoid race conditions
             ProcessPurchase::dispatch($purchaseId)->afterCommit();
            
             $invoice = Helper::createInvoice($purchaseId, 'purchase');
-            
-            // var_dump($invoice);
             return $invoice;
 
-            if (!$invoice) {
-                throw new \Exception("Invoice creation failed for purchase ID {$purchaseId}", 500);
-                // Log::warning("Invoice creation failed for purchase ID {$purchaseId}");
-            }
-            
-
-           
-
-            return Helper::validRequest(
-                $invoice,
-                'Purchase saved successfully',
-                200
-            );
-
-            
-
-            // Prepare response with batch totals
-            // $purchase = Purchase::with('purchaseDetails')->find($purchaseId);
-            // $batchCollection = collect($insertedDetails);
-            // $totalAmount = $batchCollection->sum(fn($d) => (float)($d->price ?? 0) * (int)($d->quantity ?? 0));
-            // $totalQuantity = $batchCollection->sum(fn($d) => (int)($d->quantity ?? 0));
-
-            // $purchase->setAttribute('amount', $purchase->amount ?? $totalAmount);
-            // $purchase->setAttribute('quantity', $purchase->quantity ?? $totalQuantity);
-            
-            
-            
-            
            
         });
     } catch (\Throwable $e) {
