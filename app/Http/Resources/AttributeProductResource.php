@@ -43,7 +43,7 @@ class AttributeProductResource extends JsonResource
             'unit' => optional($product)->pku,
             'image' => optional($product)->image,
             'description' => optional($product)->description,
-            'purchase_price' => $this->purchase_price,
+            'purchase_price' => (float) $this->purchase_price,
             'price' => (float) $this->price,
             'amount' => $this->amount,
             'discount' => optional($product)->discount,
