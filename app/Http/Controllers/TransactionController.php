@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Helper;
 use App\Http\Resources\TransactionResource;
 use App\Http\Resources\TransactionDetailsResource;
+use App\Http\Resources\InvoiceDetails;
 use App\Invoice;
 use App\Jobs\ProcessTransaction;
 use App\Transaction;
@@ -149,23 +150,26 @@ class TransactionController extends Controller
      * @param  \App\Transaction $transaction
      * @return \Illuminate\Http\Response
      */
-    public function update(Request $request, Transaction $transaction)
+    public function updatev0(Request $request, Transaction $transaction)
     {
         
         try {
-            $request->only('payment','payment_mode', 'due_date');
-            $validated['updated_by'] = auth()->user()->username;
+            $request->only('payment','payment_mode', 'with_invoice','due_date');
+            $user = auth()->user();
+            $validated['updated_by'] = $user->username;
             $validated = $request->validate(['payment' => 'nullable|numeric', 'payment_mode' => 'nullable',  'due_date' => 'nullable|date']);
             if(empty( $validated['payment'])){
                 return Helper::validRequest(["success" => $transaction], 'Transaction was updated successfully', 200);
             }
-            $invoice = Invoice::find($transaction->invoice_id);
+            $transaction = Transaction::with("invoice.order.customer", "invoice.purchase.supplier")->find($transaction->id);
+            $invoice = $transaction->invoice;
+
             $type = $invoice->type;
             $old_payment = $transaction->payment;
             $new_payment =  $validated['payment'] ;
             $amount = $transaction->amount;
             $remaining_payment = $amount - $old_payment;
-            $validated['staff'] = auth()->user()->username;
+            $validated['staff'] = $user->username;
 
             
             if ($new_payment < $remaining_payment && !empty($new_payment)) {
@@ -210,6 +214,11 @@ class TransactionController extends Controller
 
             }
             ProcessTransaction::dispatch();
+            // check if with_invoice is true then send invoice to customer
+            if (!empty($request->with_invoice) && $request->with_invoice == true) {
+                return Helper::validRequest(["success" => $transaction], 'Transaction was updated successfully', 200);
+            }
+            
 
             return Helper::validRequest(["success" => $transaction], 'Transaction was updated successfully', 200);
 
@@ -218,6 +227,100 @@ class TransactionController extends Controller
             return $this->exception($bug, 'unknown error', 500);
         }
     }
+    public function update(Request $request, Transaction $transaction)
+{
+    try {
+        // Validate request input
+        $validated = $request->validate([
+            'payment' => 'nullable|numeric',
+            'payment_mode' => 'nullable|string',
+            'due_date' => 'nullable|date',
+        ]);
+
+        // If no payment is provided, don't update
+        if (empty($validated['payment'])) {
+            if (!empty($request->with_invoice) && $request->with_invoice == true) {
+                return Helper::validRequest([
+                    "success" => true,
+                    "transaction" => new TransactionResource($transaction),
+                    'invoice' => InvoiceDetails::make($transaction->invoice),
+                ], 'No payment provided, transaction unchanged.', 200);
+            }
+            return Helper::validRequest(["success" => true, "transaction" => $transaction], 'No payment provided, transaction unchanged.', 200);
+        }
+
+        // Get authenticated user
+        $user = auth()->user();
+        $validated['updated_by'] = $user->username;
+        $validated['staff'] = $user->username;
+
+        // Load related models
+        $transaction->load('invoice.order.customer', 'invoice.purchase.supplier');
+        $invoice = $transaction->invoice;
+        $type = $invoice->type;
+
+        // Calculate amounts
+        $oldPayment = $transaction->payment;
+        $newPayment = $validated['payment'];
+        $amount = $transaction->amount;
+        $remainingPayment = $amount - $oldPayment;
+
+        // Payment logic
+        if ($newPayment < $remainingPayment) {
+            // Partial payment
+            $validated['payment'] = $oldPayment + $newPayment;
+            $validated['status'] = 'pending';
+        } else {
+            // Full or over payment
+            $validated['payment'] = $amount;
+            $validated['status'] = 'paid';
+            $validated['due_date'] = null;
+            $invoice->update([
+                'balance' => $newPayment - $remainingPayment
+            ]);
+        }
+
+        // Update the transaction
+        $transaction->update($validated);
+
+        // Update customer or supplier depending on transaction type
+        if ($type === 'order') {
+            $customer = $invoice->order->customer;
+            $owing = $customer->owing - $newPayment;
+            $customer->update([
+                'owing' => max($owing, 0),
+                'due_date' => $owing <= 0 ? null : ($validated['due_date'] ?? $customer->due_date),
+            ]);
+        } elseif ($type === 'purchase') {
+            $supplier = $invoice->purchase->supplier;
+            $owed = $supplier->owed - $newPayment;
+            $supplier->update([
+                'owed' => max($owed, 0),
+                'due_date' => $owed <= 0 ? null : ($validated['due_date'] ?? $supplier->due_date),
+            ]);
+        }
+
+        // Dispatch background job
+        ProcessTransaction::dispatch();
+
+        // If with_invoice is requested, return both
+        if (!empty($request->with_invoice) && $request->with_invoice == true) {
+            return Helper::validRequest([
+                'transaction' => $transaction = new TransactionResource($transaction),
+                'invoice' => InvoiceDetails::make($invoice),
+            ], 'Transaction was updated successfully.', 200);
+        }
+
+        // Default return (just the transaction)
+        return Helper::validRequest([
+            'transaction' => $transaction = new TransactionResource($transaction),
+        ], 'Transaction was updated successfully.', 200);
+
+    } catch (\Exception $e) {
+        return $this->exception($e, 'Unknown error occurred during transaction update.', 500);
+    }
+}
+
 
     /**
      * Remove the specified resource from storage.

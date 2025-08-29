@@ -2,7 +2,6 @@
 /public/hot
 /public/storage
 # /storage/*.key
-.env
 /vendor
 .phpunit.result.cache
 Homestead.json
@@ -10,3 +9,5 @@ Homestead.yaml
 yarn-error.log
 *.lock
 composer.lock
+config.bat
+node_modules
